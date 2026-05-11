@@ -1,36 +1,70 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# PPTX → PDF Converter
 
-## Getting Started
+PowerPointファイル（`.pptx`）をアップロードしてPDFに変換するWebアプリ。
 
-First, run the development server:
+サーバー側で LibreOffice (headless) を呼び出して変換するため、レイアウト崩れがほぼなく、Office互換性が高い。
+
+## 構成
+
+- **Frontend / API**: Next.js 16 (App Router, TypeScript, Tailwind CSS)
+- **変換エンジン**: LibreOffice (headless) を `soffice --convert-to pdf` で起動
+- **デプロイ**: Docker (Railway / Render / Fly.io 等)
+
+## ローカル開発
+
+LibreOffice をインストール（macOSの場合）:
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+brew install --cask libreoffice
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+依存をインストールしてdevサーバーを起動:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+```bash
+npm install
+npm run dev
+```
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`http://localhost:3000` を開く。
 
-## Learn More
+> LibreOffice の場所が PATH に通っていない場合は `SOFFICE_BIN` 環境変数で指定:
+> ```bash
+> SOFFICE_BIN=/Applications/LibreOffice.app/Contents/MacOS/soffice npm run dev
+> ```
 
-To learn more about Next.js, take a look at the following resources:
+## デプロイ (Railway)
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. このリポジトリを GitHub に push
+2. [Railway](https://railway.app) で **New Project → Deploy from GitHub repo** を選択
+3. リポジトリを選ぶと自動で `Dockerfile` を検出してビルド・デプロイ
+4. デプロイ完了後、Settings → Networking で **Generate Domain** を押すと公開URLが発行される
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+環境変数は特に設定不要（`PORT` は Railway が自動注入、`SOFFICE_BIN` は Docker イメージ内で `soffice` に設定済み）。
 
-## Deploy on Vercel
+## デプロイ (Render)
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+1. このリポジトリを GitHub に push
+2. [Render](https://render.com) で **New → Web Service → Build & deploy from a Git repository**
+3. Runtime: **Docker** を選択（自動検出されるはず）
+4. Plan を選んで Create
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## 制限
+
+- 最大ファイルサイズ: 100MB（`app/api/convert/route.ts` の `MAX_BYTES` で変更可）
+- リクエストタイムアウト: 300秒（`maxDuration`）
+- フォントは Docker イメージに含まれる `fonts-noto-cjk`, `fonts-dejavu`, `fonts-noto-color-emoji` のみ。それ以外のフォントは代替表示される
+
+## ファイル構成
+
+```
+.
+├── app/
+│   ├── api/convert/route.ts   # PPTX → PDF 変換エンドポイント
+│   ├── layout.tsx
+│   ├── page.tsx               # アップロードUI
+│   └── globals.css
+├── Dockerfile                  # LibreOffice 入りプロダクションイメージ
+├── .dockerignore
+├── next.config.ts              # output: 'standalone' for Docker
+└── package.json
+```
